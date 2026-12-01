@@ -1,7 +1,12 @@
 package io.github.sachintha_madubashana.libraryos.controller.component;
 
 import io.github.sachintha_madubashana.libraryos.model.DialogData;
+import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
@@ -13,39 +18,44 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
-import javafx.stage.Modality;
-import javafx.stage.Screen;
-import javafx.stage.StageStyle;
-import javafx.stage.Window;
+import javafx.stage.*;
+import javafx.util.Duration;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 public class AlertDialog {
+    private static final double DIALOG_WIDTH = 360;
     private static final int MAX_DESCRIPTION_LINES = 5;
     private static final double DESCRIPTION_LINE_HEIGHT = 20;
     private static final double COLLAPSED_HEIGHT = MAX_DESCRIPTION_LINES * DESCRIPTION_LINE_HEIGHT;
     private static final double DIALOG_SCREEN_MARGIN = 80;
-    private static final double DIALOG_FIXED_HEIGHT = 200;
+    private static final double ICON_CONTAINER_SIZE = 40;
+    private static final double FOOTER_BUTTON_HEIGHT = 36;
+
+    // UI Components
+    private final Window owner;
     private final Dialog<Boolean> dialog = new Dialog<>();
     private final VBox content = new VBox();
     private final ScrollPane descriptionScrollContainer = new ScrollPane();
     private final VBox descriptionContainer = new VBox(6);
     private final Label titleLabel = new Label();
     private final Label descriptionLabel = new Label();
-    private final Button expandButton = new Button("Show more");
-    private final Button cancelButton = new Button("Cancel");
-    private final Button confirmButton = new Button("Confirm");
+    private final Button expandButton = new Button();
+    private final Button cancelButton = new Button();
+    private final Button confirmButton = new Button();
+
+    // State
     private Type type = Type.PRIMARY;
     private FontIcon icon;
     private String title;
     private String description;
-    private String cancelText = "Cancel";
-    private String confirmText = "Confirm";
     private Runnable onConfirm;
     private Runnable onCancel;
     private boolean expanded;
     private boolean contentInitialized;
     private double maxDialogHeight;
     private double maxDescriptionHeight;
+    private Timeline descriptionAnimation;
+    private ChangeListener<Number> descriptionHeightListener;
 
     public AlertDialog(Window owner, DialogData data) {
         this(owner);
@@ -62,12 +72,14 @@ public class AlertDialog {
     }
 
     public AlertDialog(Window owner) {
+        this.owner = owner;
         initializeDialog(owner);
         initializeContent();
         initializeActions();
         applyType();
     }
 
+    // Configure dialog window, modality, and owner.
     private void initializeDialog(Window owner) {
         calculateAvailableHeight(owner);
         dialog.initModality(Modality.APPLICATION_MODAL);
@@ -82,10 +94,12 @@ public class AlertDialog {
         dialog.getDialogPane().setContent(content);
     }
 
+    // Set up dialog content nodes, base style
     private void initializeContent() {
         content.getStyleClass().add("alert-dialog");
         content.setAlignment(Pos.CENTER);
-        content.setSpacing(12);
+        content.setPrefWidth(DIALOG_WIDTH);
+        content.setMaxWidth(DIALOG_WIDTH);
 
         titleLabel.getStyleClass().add("alert-dialog-title");
         titleLabel.setWrapText(true);
@@ -95,7 +109,6 @@ public class AlertDialog {
         descriptionLabel.setWrapText(true);
         descriptionLabel.setAlignment(Pos.CENTER);
         descriptionLabel.setMaxWidth(Double.MAX_VALUE);
-        descriptionLabel.setWrapText(true);
 
         descriptionScrollContainer.getStyleClass().add("alert-dialog-description-scroll-container");
         descriptionScrollContainer.setFitToWidth(true);
@@ -121,6 +134,7 @@ public class AlertDialog {
         rebuildContent();
     }
 
+    // Initializes actions for cancel and confirm buttons
     private void initializeActions() {
         cancelButton.setOnAction(event -> {
             dialog.setResult(false);
@@ -139,6 +153,7 @@ public class AlertDialog {
         });
     }
 
+    // Rebuild dialog component from current configuration
     private void rebuildContent() {
         if (!contentInitialized) {
             return;
@@ -151,6 +166,9 @@ public class AlertDialog {
 
             iconContainer.getStyleClass().add("alert-dialog-icon-container");
             iconContainer.setAlignment(Pos.CENTER);
+            iconContainer.setMinSize(ICON_CONTAINER_SIZE, ICON_CONTAINER_SIZE);
+            iconContainer.setPrefSize(ICON_CONTAINER_SIZE, ICON_CONTAINER_SIZE);
+            iconContainer.setMaxSize(ICON_CONTAINER_SIZE, ICON_CONTAINER_SIZE);
             content.getChildren().add(iconContainer);
         }
 
@@ -171,14 +189,14 @@ public class AlertDialog {
 
         HBox footer = createFooter();
         content.getChildren().add(footer);
-        VBox.setMargin(footer, new Insets(8, -20, -20, -20));
+        VBox.setMargin(footer, new Insets(0, -20, -20, -20));
 
-        dialog.getDialogPane().setContent(content);
         Platform.runLater(this::updateExpandButtonVisibility);
 
         applyType();
     }
 
+    // Create footer section
     private HBox createFooter() {
         HBox footer = new HBox(8);
 
@@ -186,11 +204,15 @@ public class AlertDialog {
         footer.setAlignment(Pos.CENTER);
         footer.setFillHeight(true);
 
-        cancelButton.setText(cancelText);
-        confirmButton.setText(confirmText);
-
         cancelButton.setMaxWidth(Double.MAX_VALUE);
         confirmButton.setMaxWidth(Double.MAX_VALUE);
+        cancelButton.setMinHeight(FOOTER_BUTTON_HEIGHT);
+        confirmButton.setMinHeight(FOOTER_BUTTON_HEIGHT);
+        cancelButton.setPrefHeight(FOOTER_BUTTON_HEIGHT);
+        confirmButton.setPrefHeight(FOOTER_BUTTON_HEIGHT);
+
+        cancelButton.setAlignment(Pos.CENTER);
+        confirmButton.setAlignment(Pos.CENTER);
 
         HBox.setHgrow(cancelButton, Priority.ALWAYS);
         HBox.setHgrow(confirmButton, Priority.ALWAYS);
@@ -200,6 +222,7 @@ public class AlertDialog {
         return footer;
     }
 
+    // Apply dialog type
     private void applyType() {
         content.getStyleClass().removeAll("alert-dialog-primary", "alert-dialog-destructive");
 
@@ -215,9 +238,60 @@ public class AlertDialog {
         }
     }
 
+    // Toggle button logic
     private void toggleDescription() {
         expanded = !expanded;
-        updateDescriptionVisibility();
+        expandButton.setText(expanded ? "Show less" : "Show more");
+
+        double targetHeight = expanded ? maxDescriptionHeight : COLLAPSED_HEIGHT;
+        animateDescriptionHeight(targetHeight);
+    }
+
+    private void animateDescriptionHeight(double targetHeight) {
+        if (descriptionAnimation != null) {
+            descriptionAnimation.stop();
+            if (descriptionHeightListener != null) {
+                descriptionScrollContainer.prefViewportHeightProperty().removeListener(descriptionHeightListener);
+                descriptionHeightListener = null;
+            }
+        }
+
+        double startHeight = descriptionScrollContainer.getPrefViewportHeight();
+        if (!(dialog.getDialogPane().getScene().getWindow() instanceof Stage stage)) {
+            descriptionScrollContainer.setPrefViewportHeight(targetHeight);
+            return;
+        }
+
+        double startStageHeight = stage.getHeight();
+        descriptionScrollContainer.setMaxHeight(maxDescriptionHeight);
+        stage.setMaxHeight(maxDialogHeight);
+        ChangeListener<Number> heightListener = (observable, oldValue, newValue) -> {
+            double stageHeight = startStageHeight + newValue.doubleValue() - startHeight;
+            stage.setHeight(Math.clamp(maxDialogHeight, 0, stageHeight));
+            centerDialog(stage);
+        };
+        descriptionHeightListener = heightListener;
+        descriptionScrollContainer.prefViewportHeightProperty().addListener(heightListener);
+
+        descriptionAnimation = new Timeline(
+                new KeyFrame(
+                        Duration.millis(250),
+                        new KeyValue(
+                                descriptionScrollContainer.prefViewportHeightProperty(),
+                                targetHeight,
+                                Interpolator.EASE_BOTH
+                        )
+                )
+        );
+        descriptionAnimation.setOnFinished(event -> {
+            descriptionScrollContainer.prefViewportHeightProperty().removeListener(heightListener);
+            descriptionHeightListener = null;
+            descriptionAnimation = null;
+            descriptionScrollContainer.setMaxHeight(targetHeight);
+            stage.sizeToScene();
+            centerDialog(stage);
+        });
+        descriptionAnimation.play();
     }
 
     private void updateDescriptionVisibility() {
@@ -233,17 +307,9 @@ public class AlertDialog {
         descriptionScrollContainer.setVisible(true);
         descriptionScrollContainer.setManaged(true);
 
-        descriptionScrollContainer.setPrefViewportHeight(
-                expanded
-                        ? maxDescriptionHeight
-                        : COLLAPSED_HEIGHT
-        );
-
-        descriptionScrollContainer.setMaxHeight(
-                expanded
-                        ? maxDescriptionHeight
-                        : COLLAPSED_HEIGHT
-        );
+        double descriptionHeight = expanded ? maxDescriptionHeight : COLLAPSED_HEIGHT;
+        descriptionScrollContainer.setPrefViewportHeight(descriptionHeight);
+        descriptionScrollContainer.setMaxHeight(descriptionHeight);
 
         expandButton.setText(expanded ? "Show less" : "Show more");
         updateExpandButtonVisibility();
@@ -268,8 +334,34 @@ public class AlertDialog {
             if (!canExpand) {
                 expanded = false;
                 descriptionScrollContainer.setPrefViewportHeight(contentHeight);
+                descriptionScrollContainer.setMaxHeight(contentHeight);
+            }
+
+            if (dialog.getDialogPane().getScene().getWindow() instanceof Stage stage) {
+                stage.setMaxHeight(maxDialogHeight);
+                stage.sizeToScene();
+                if (canExpand) {
+                    updateMaximumDescriptionHeight(stage);
+                    stage.sizeToScene();
+                }
+                centerDialog(stage);
             }
         });
+    }
+
+    // Updates max height based on stage height.
+    private void updateMaximumDescriptionHeight(Stage stage) {
+        double currentDescriptionHeight = descriptionScrollContainer.getPrefViewportHeight();
+        maxDescriptionHeight = Math.max(COLLAPSED_HEIGHT, currentDescriptionHeight + maxDialogHeight - stage.getHeight());
+        descriptionScrollContainer.setMaxHeight(maxDescriptionHeight);
+    }
+
+    // Center dialog on stage
+    private void centerDialog(Stage stage) {
+        if (owner != null && owner.getWidth() > 0 && owner.getHeight() > 0) {
+            stage.setX(owner.getX() + (owner.getWidth() - stage.getWidth()) / 2);
+            stage.setY(owner.getY() + (owner.getHeight() - stage.getHeight()) / 2);
+        }
     }
 
     private void calculateAvailableHeight(Window owner) {
@@ -283,21 +375,22 @@ public class AlertDialog {
             );
             bounds = screens.isEmpty()
                     ? Screen.getPrimary().getVisualBounds()
-                    : screens.get(0).getVisualBounds();
+                    : screens.getFirst().getVisualBounds();
 
         } else {
             bounds = Screen.getPrimary().getVisualBounds();
         }
 
-        maxDialogHeight = bounds.getHeight() - DIALOG_SCREEN_MARGIN;
+        double availableHeight = bounds.getHeight();
+        if (owner != null && owner.getHeight() > 0) {
+            availableHeight = Math.min(availableHeight, owner.getHeight());
+        }
 
-        maxDescriptionHeight = Math.max(
-                COLLAPSED_HEIGHT,
-                maxDialogHeight - DIALOG_FIXED_HEIGHT
-        );
+        maxDialogHeight = Math.max(0, availableHeight - DIALOG_SCREEN_MARGIN);
+        maxDescriptionHeight = COLLAPSED_HEIGHT;
     }
 
-    // Configuration
+    // Configuration Methods
     public AlertDialog setType(Type type) {
         this.type = type == null ? Type.PRIMARY : type;
         applyType();
@@ -326,14 +419,12 @@ public class AlertDialog {
     }
 
     public AlertDialog setCancelText(String text) {
-        this.cancelText = text == null ? "Cancel" : text;
-        cancelButton.setText(this.cancelText);
+        cancelButton.setText(text == null ? "Cancel" : text);
         return this;
     }
 
     public AlertDialog setConfirmText(String text) {
-        this.confirmText = text == null ? "Confirm" : text;
-        confirmButton.setText(this.confirmText);
+        confirmButton.setText(text == null ? "Confirm" : text);
         return this;
     }
 
@@ -347,15 +438,15 @@ public class AlertDialog {
         return this;
     }
 
-    public boolean showAndWait() {
-        rebuildContent();
-        return dialog.showAndWait().orElse(false);
-    }
-
-    // Display
+    // Display methods
     public void show() {
         rebuildContent();
         dialog.show();
+    }
+
+    public boolean showAndWait() {
+        rebuildContent();
+        return dialog.showAndWait().orElse(false);
     }
 
     public void close() {

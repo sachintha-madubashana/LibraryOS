@@ -46,6 +46,7 @@
 
     /* ---------- Destructive ---------- */
     -fx-destructive: #DC2626;
+    -fx-destructive-muted-background: #FEE2E2;
     -fx-destructive-foreground: #FFFFFF;
 
     -fx-destructive-hover: #B91C1C;

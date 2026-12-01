@@ -22,7 +22,7 @@ public class BookAvailabilityRow extends HBox {
         VBox information = new VBox(8, bookTitle, details);
         information.setAlignment(Pos.CENTER_LEFT);
 
-        Label qty = new Label(book.getTotalCopies() + " / " + book.getAvailableCopies());
+        Label qty = new Label( book.getAvailableCopies()+ " / " + book.getTotalCopies());
         Label status = new Label();
         if (book.getAvailableCopies() == 0) {
             qty.getStyleClass().add("unavailable");

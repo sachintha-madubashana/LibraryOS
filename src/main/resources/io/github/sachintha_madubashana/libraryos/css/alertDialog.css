@@ -7,11 +7,6 @@
     -fx-padding: 20px;
     -fx-spacing: 12px;
 
-    -fx-alignment: center;
-
-    -fx-pref-width: 360px;
-    -fx-max-width: 360px;
-
     -fx-background-radius: 16px;
     -fx-border-radius: 16px;
 
@@ -27,17 +22,6 @@
 
 /*  Icon Container  */
 .alert-dialog-icon-container {
-    -fx-alignment: center;
-
-    -fx-min-width: 40px;
-    -fx-min-height: 40px;
-
-    -fx-pref-width: 40px;
-    -fx-pref-height: 40px;
-
-    -fx-max-width: 40px;
-    -fx-max-height: 40px;
-
     -fx-background-radius: 10px;
 }
 
@@ -54,7 +38,7 @@
 
 /*  Destructive Icon  */
 .alert-dialog-destructive .alert-dialog-icon-container {
-    -fx-background-color: #FEE2E2;
+    -fx-background-color: -fx-destructive-muted-background;
 }
 .alert-dialog-destructive .alert-dialog-icon-container .ikonli-font-icon {
     -fx-fill: -fx-destructive;
@@ -78,18 +62,6 @@
     -fx-font-size: 13px;
     -fx-text-alignment: center;
     -fx-line-spacing: 3px;
-
-    -fx-max-width: 320px;
-}
-
-/*  Description: Collapsed  */
-.alert-dialog-description.description-collapsed {
-    -fx-max-height: 115px;
-}
-
-/*  Description: Expanded  */
-.alert-dialog-description.description-expanded {
-    -fx-max-height: Infinity;
 }
 
 /*  Expand Button  */
@@ -115,20 +87,13 @@
 /*  Footer  */
 .alert-dialog-footer {
     -fx-background-color: -fx-card;
-    -fx-padding: 12px 16px 16px 16px;
-    -fx-border-width: 0;
+    -fx-padding: 0 16px 16px 16px;
     -fx-background-radius: 0 0 16px 16px;
-    -fx-spacing: 8px;
 }
 
 /*  Footer Buttons  */
 .alert-dialog-cancel-button,
 .alert-dialog-confirm-button {
-    -fx-max-width: Infinity;
-
-    -fx-pref-height: 36px;
-    -fx-min-height: 36px;
-
     -fx-font-size: 13px;
     -fx-font-weight: bold;
 
@@ -136,7 +101,6 @@
     -fx-border-radius: 8px;
 
     -fx-cursor: hand;
-    -fx-alignment: center;
 }
 
 /*  Cancel Button  */
@@ -188,11 +152,6 @@
     -fx-background-color: -fx-destructive-active;
 }
 
-/*  Focus  */
-.alert-dialog .button:focused,
-.alert-dialog .alert-dialog-expand-button:focused {
-    -fx-border-color: -fx-ring;
-}
 
 /*  Disabled  */
 .alert-dialog .button:disabled {
@@ -205,8 +164,6 @@
 
     -fx-border-color: transparent;
     -fx-padding: 0;
-
-    -fx-fit-to-width: true;
 }
 
 .alert-dialog-description-scroll-container .viewport {
@@ -234,11 +191,6 @@
 
 .alert-dialog-description-scroll-container .scroll-bar .thumb:hover {
     -fx-background-color: -fx-muted-foreground;
-}
-
-.alert-dialog-description-scroll-container .scroll-bar:horizontal {
-    -fx-opacity: 0;
-    -fx-pref-height: 0;
 }
 
 .alert-dialog-description-scroll-container .corner {

@@ -158,7 +158,7 @@ public class MainController {
         rootPane.fireEvent(new DialogEvent(new DialogData(
                 AlertDialog.Type.PRIMARY,
                 "Sign Out",
-                "Are you sure you want to sign out? Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. ",
+                "Are you sure you want to sign out? ",
                 new FontIcon(Feather.LOG_OUT),
                 "Sign Out",
                 "Cancel",
@@ -182,7 +182,7 @@ public class MainController {
 
             double newValue = current - (delta * speed);
 
-            newValue = Math.max(0, Math.min(1, newValue));
+            newValue = Math.clamp(newValue, 0, 1);
             scrollPane.setVvalue(newValue);
             event.consume();
         });
@@ -194,22 +194,5 @@ public class MainController {
 
     private void showDialog(DialogData dialogData) {
         dialogManager.showDialog(dialogData);
-//        AlertDialog dialog = new AlertDialog(rootPane.getScene().getWindow())
-//                .setType(AlertDialog.Type.PRIMARY)
-//                .setIcon(new FontIcon(Feather.BLUETOOTH))
-//                .setTitle("Allow accessory to connect?")
-//                .setDescription(
-//                        "Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. "
-////                                "Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. Do you want to allow the USB accessory to connect to this device? This will allow the accessory to access data on your device and perform actions as if it were a trusted application. You can change this setting later in the device's settings. "
-//                )
-//                .setCancelText("Don't allow")
-//                .setConfirmText("Allow")
-//                .onConfirm(() -> {
-//                    System.out.println("Accessory allowed.");
-//                });
-//        BoxBlur blurEffect = new BoxBlur(5, 5, 3);
-//        backgroundPane.setEffect(blurEffect);
-//        boolean confirmed = dialog.showAndWait();
-//        backgroundPane.setEffect(null);
     }
 }
