@@ -37,16 +37,32 @@ public class HibernateBorrowingRepository implements BorrowingRepository {
     }
 
     @Override
-    public List<BorrowingRecord> findAll() {
+    public List<BorrowingRecord> find(List<String> terms, List<BorrowStatus> statuses, int page, int pageSize) {
+        if (pageSize <= 0) {
+            throw new IllegalArgumentException("Page size must be greater than 0");
+        }
+
+        if (terms == null || statuses == null) return new ArrayList<>();
+
+        StringBuilder query = new StringBuilder("FROM BorrowingRecordEntity WHERE 1=1");
+        Map<String, Object> params = appendFilters(query, terms, statuses);
+
+        query.append(" ORDER BY recordId DESC");
+
+        return getBorrowingRecords(query, params, page, pageSize);
+    }
+
+    @Override
+    public long count(List<String> terms, List<BorrowStatus> statuses) {
+        if (terms == null || statuses == null) return 0;
+
+        StringBuilder query = new StringBuilder("SELECT COUNT(*) FROM BorrowingRecordEntity WHERE 1=1");
+        Map<String, Object> params = appendFilters(query, terms, statuses);
+
         try (Session session = HibernateSessionFactory.getSessionFactory().openSession()) {
-            List<BorrowingRecordEntity> entities = session
-                    .createQuery("FROM BorrowingRecordEntity ORDER BY recordId DESC", BorrowingRecordEntity.class)
-                    .list();
-            List<BorrowingRecord> records = new ArrayList<>();
-            for (BorrowingRecordEntity entity : entities) {
-                records.add(toDto(entity));
-            }
-            return records;
+            Query<Long> sessionQuery = session.createQuery(query.toString(), Long.class);
+            params.forEach(sessionQuery::setParameter);
+            return sessionQuery.getSingleResult();
         }
     }
 
@@ -176,6 +192,31 @@ public class HibernateBorrowingRepository implements BorrowingRepository {
         return params;
     }
 
+    private Map<String, Object> appendFilters(StringBuilder query, List<String> terms, List<BorrowStatus> statuses) {
+        Map<String, Object> params = new HashMap<>();
+
+        for (int idx = 0; idx < terms.size(); idx++) {
+            if (terms.get(idx) == null || terms.get(idx).isBlank()) continue;
+            String paramKey = "t" + idx;
+            query.append(" AND (LOWER(recordId) LIKE :").append(paramKey);
+            query.append(" OR LOWER(member.fullName) LIKE :").append(paramKey).append("_name");
+            query.append(" OR LOWER(book.title) LIKE :").append(paramKey).append("_title)");
+            String likeValue = "%" + terms.get(idx).toLowerCase(Locale.ROOT) + "%";
+            params.put(paramKey, likeValue);
+            params.put(paramKey + "_name", likeValue);
+            params.put(paramKey + "_title", likeValue);
+        }
+
+        if (!statuses.isEmpty() && !statuses.contains(BorrowStatus.ALL)) {
+            List<BorrowStatus> nonNullStatuses = statuses.stream().filter(Objects::nonNull).toList();
+            if (!nonNullStatuses.isEmpty()) {
+                params.putAll(appendStatuesToQuery(nonNullStatuses, query));
+            }
+        }
+
+        return params;
+    }
+
     @Override
     public Map<BorrowStatus, Long> countByStatuses(List<BorrowStatus> statuses) {
         Map<BorrowStatus, Long> counts = new EnumMap<>(BorrowStatus.class);
@@ -202,40 +243,18 @@ public class HibernateBorrowingRepository implements BorrowingRepository {
         }
     }
 
-    @Override
-    public List<BorrowingRecord> searchBorrowingsWithStatuses(List<String> terms, List<BorrowStatus> statuses) {
-        if (terms == null || statuses == null) return new ArrayList<>();
-
-        StringBuilder query = new StringBuilder("FROM BorrowingRecordEntity WHERE 1=1");
-        Map<String, Object> params = new HashMap<>();
-
-        for (int idx = 0; idx < terms.size(); idx++) {
-            if (terms.get(idx) == null || terms.get(idx).isBlank()) continue;
-            String paramKey = "t" + idx;
-            query.append(" AND (recordId LIKE :").append(paramKey);
-            query.append(" OR LOWER(member.fullName) LIKE :").append(paramKey).append("_name");
-            query.append(" OR LOWER(book.title) LIKE :").append(paramKey).append("_title)");
-            String likeValue = "%" + terms.get(idx).toLowerCase() + "%";
-            params.put(paramKey, likeValue);
-            params.put(paramKey + "_name", likeValue);
-            params.put(paramKey + "_title", likeValue);
-        }
-
-        if (!statuses.isEmpty() && !statuses.contains(BorrowStatus.ALL)) {
-            params.putAll(appendStatuesToQuery(statuses, query));
-        }
-
-        query.append(" ORDER BY recordId DESC");
-
-        return getBorrowingRecords(query, params);
-    }
-
-    private List<BorrowingRecord> getBorrowingRecords(StringBuilder query, Map<String, Object> params) {
+    private List<BorrowingRecord> getBorrowingRecords(StringBuilder query, Map<String, Object> params, int page, int pageSize) {
         List<BorrowingRecord> records = new ArrayList<>();
         try (Session session = HibernateSessionFactory.getSessionFactory().openSession()) {
             Query<BorrowingRecordEntity> sessionQuery = session.createQuery(query.toString(), BorrowingRecordEntity.class);
             params.forEach(sessionQuery::setParameter);
-            List<BorrowingRecordEntity> entities = sessionQuery.list();
+            if (page > 0) {
+                long firstResult = (long) (page - 1) * pageSize;
+                if (firstResult > Integer.MAX_VALUE) return records;
+                sessionQuery.setFirstResult((int) firstResult);
+                sessionQuery.setMaxResults(pageSize);
+            }
+            List<BorrowingRecordEntity> entities = sessionQuery.getResultList();
             for (BorrowingRecordEntity entity : entities) {
                 records.add(toDto(entity));
             }

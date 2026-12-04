@@ -35,7 +35,7 @@ public class HibernateBookRepository implements BookRepository {
     @Override
     public List<Book> findAll() {
         try (Session session = HibernateSessionFactory.getSessionFactory().openSession()) {
-            List<BookEntity> entities = session.createQuery("FROM BookEntity", BookEntity.class).list();
+            List<BookEntity> entities = session.createQuery("FROM BookEntity", BookEntity.class).getResultList();
             List<Book> books = new ArrayList<>();
             for (BookEntity entity : entities) {
                 books.add(toDto(entity));

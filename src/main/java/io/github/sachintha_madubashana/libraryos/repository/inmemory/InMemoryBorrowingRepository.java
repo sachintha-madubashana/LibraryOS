@@ -32,8 +32,48 @@ public class InMemoryBorrowingRepository implements BorrowingRepository {
     }
 
     @Override
-    public List<BorrowingRecord> findAll() {
-        return List.copyOf(borrowings);
+    public List<BorrowingRecord> find(List<String> terms, List<BorrowStatus> statuses, int page, int pageSize) {
+        if (pageSize <= 0) {
+            throw new IllegalArgumentException("Page size must be greater than 0");
+        }
+
+        if (terms == null || statuses == null) return List.of();
+
+        List<BorrowingRecord> matchingRecords = findMatching(terms, statuses);
+        if (page <= 0) return List.copyOf(matchingRecords);
+
+        long fromIndex = (long) (page - 1) * pageSize;
+        if (fromIndex >= matchingRecords.size()) return List.of();
+
+        int start = (int) fromIndex;
+        int end = Math.min(start + pageSize, matchingRecords.size());
+        return List.copyOf(matchingRecords.subList(start, end));
+    }
+
+    @Override
+    public long count(List<String> terms, List<BorrowStatus> statuses) {
+        if (terms == null || statuses == null) return 0;
+        return findMatching(terms, statuses).size();
+    }
+
+    private List<BorrowingRecord> findMatching(List<String> terms, List<BorrowStatus> statuses) {
+        List<String> cleanTerms = terms.stream()
+                .filter(term -> term != null && !term.isBlank())
+                .map(term -> term.toLowerCase(Locale.ROOT))
+                .toList();
+        List<BorrowStatus> cleanStatuses = statuses.stream()
+                .filter(Objects::nonNull)
+                .toList();
+        boolean filterByStatus = !cleanStatuses.isEmpty() && !cleanStatuses.contains(BorrowStatus.ALL);
+
+        return borrowings.stream()
+                .filter(borrowing -> !filterByStatus || cleanStatuses.contains(borrowing.getStatus()))
+                .filter(borrowing -> cleanTerms.stream().allMatch(term ->
+                        (borrowing.getRecordId() != null && borrowing.getRecordId().toLowerCase(Locale.ROOT).contains(term)) ||
+                        (borrowing.getMember() != null && borrowing.getMember().getFullName() != null && borrowing.getMember().getFullName().toLowerCase(Locale.ROOT).contains(term)) ||
+                        (borrowing.getBook() != null && borrowing.getBook().getTitle() != null && borrowing.getBook().getTitle().toLowerCase(Locale.ROOT).contains(term))
+                ))
+                .toList();
     }
 
     @Override
@@ -85,30 +125,4 @@ public class InMemoryBorrowingRepository implements BorrowingRepository {
                 .collect(Collectors.groupingBy(BorrowingRecord::getStatus, Collectors.counting()));
     }
 
-    @Override
-    public List<BorrowingRecord> searchBorrowingsWithStatuses(List<String> terms, List<BorrowStatus> statuses) {
-        List<BorrowingRecord> result = new ArrayList<>();
-        if (terms == null || statuses == null) return result;
-
-        List<String> cleanTerms = terms.stream()
-                .filter(term -> term != null && !term.isBlank())
-                .map(String::toLowerCase)
-                .toList();
-
-        boolean filterByStatus = !statuses.isEmpty() && !statuses.contains(BorrowStatus.ALL);
-
-        result.addAll(borrowings.stream()
-                .filter(br -> {
-                    if (filterByStatus && !statuses.contains(br.getStatus())) {
-                        return false;
-                    }
-                    return cleanTerms.stream().allMatch(term ->
-                            (br.getRecordId() != null && br.getRecordId().toLowerCase().contains(term)) ||
-                            (br.getMember() != null && br.getMember().getFullName() != null && br.getMember().getFullName().toLowerCase().contains(term)) ||
-                            (br.getBook() != null && br.getBook().getTitle() != null && br.getBook().getTitle().toLowerCase().contains(term))
-                    );
-                }).toList());
-
-        return result;
-    }
 }

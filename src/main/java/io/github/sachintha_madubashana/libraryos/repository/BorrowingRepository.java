@@ -10,11 +10,11 @@ import java.util.Optional;
 public interface BorrowingRepository {
     Optional<BorrowingRecord> findById(String id);
     boolean existsById(String id);
-    List<BorrowingRecord> findAll();
+    List<BorrowingRecord> find(List<String> terms, List<BorrowStatus> statuses, int page, int pageSize);
+    long count(List<String> terms, List<BorrowStatus> statuses);
     boolean save(BorrowingRecord borrowingRecord);
     boolean update(BorrowingRecord borrowingRecord);
     boolean deleteById(String id);
     BorrowingRecord findLast();
     Map<BorrowStatus, Long> countByStatuses(List<BorrowStatus> statuses);
-    List<BorrowingRecord> searchBorrowingsWithStatuses(List<String> terms, List<BorrowStatus> statuses);
 }

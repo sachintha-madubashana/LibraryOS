@@ -5,7 +5,6 @@ import io.github.sachintha_madubashana.libraryos.model.BorrowStatus;
 import io.github.sachintha_madubashana.libraryos.model.BorrowingRecord;
 import io.github.sachintha_madubashana.libraryos.repository.BorrowingRepository;
 
-import java.util.Arrays;
 import java.util.List;
 
 public class BorrowingService {
@@ -46,8 +45,16 @@ public class BorrowingService {
         );
     }
 
-    public Result<List<BorrowingRecord>> getBorrowings() {
-        List<BorrowingRecord> borrowingsList = borrowingRepository.findAll();
+    public Result<List<BorrowingRecord>> getBorrowings(int page, int pageSize) {
+        return getBorrowings(List.of(), List.of(), page, pageSize);
+    }
+
+    public Result<List<BorrowingRecord>> getBorrowings(List<String> terms, List<BorrowStatus> statuses, int page, int pageSize) {
+        if (pageSize <= 0) {
+            throw new IllegalArgumentException("Page size must be greater than 0");
+        }
+
+        List<BorrowingRecord> borrowingsList = borrowingRepository.find(terms, statuses, page, pageSize);
 
         if (borrowingsList == null) {
             return Result.error(
@@ -61,6 +68,12 @@ public class BorrowingService {
                 "The borrowing list has been loaded.",
                 borrowingsList
         );
+    }
+
+    public int getBorrowingPageCount(List<String> terms, List<BorrowStatus> statuses, int pageSize) {
+        long count = borrowingRepository.count(terms, statuses);
+        long pages = Math.ceilDiv(count, pageSize);
+        return (int) Math.min(Integer.MAX_VALUE, pages);
     }
 
     public Result<BorrowingRecord> updateBorrowing(BorrowingRecord borrowing) {
@@ -115,7 +128,7 @@ public class BorrowingService {
     }
 
     public Result<List<BorrowingRecord>> findActiveLoans() {
-        List<BorrowingRecord> activities = borrowingRepository.searchBorrowingsWithStatuses(List.of(), List.of(BorrowStatus.BORROWED, BorrowStatus.OVERDUE));
+        List<BorrowingRecord> activities = borrowingRepository.find(List.of(), List.of(BorrowStatus.BORROWED, BorrowStatus.OVERDUE),0, Integer.MAX_VALUE);
 
         if (activities == null) {
             return Result.error(
@@ -131,8 +144,14 @@ public class BorrowingService {
         );
     }
 
-    public Result<List<BorrowingRecord>> filterLoans(BorrowStatus status) {
-        List<BorrowingRecord> activities = borrowingRepository.searchBorrowingsWithStatuses(List.of(), List.of(status));
+    public Result<List<BorrowingRecord>> filterLoans(BorrowStatus status, int page, int pageSize) {
+        if (pageSize <= 0) {
+            return Result.error(
+                    "Invalid page size",
+                    "The page size must be greater than zero."
+            );
+        }
+        List<BorrowingRecord> activities = borrowingRepository.find(List.of(), List.of(status),page, pageSize);
 
         if (activities == null) {
             return Result.error(
@@ -157,7 +176,7 @@ public class BorrowingService {
         }
 
         String[] terms = query.trim().toLowerCase().split("[\\s-]+");
-        List<BorrowingRecord> results = borrowingRepository.searchBorrowingsWithStatuses(List.of(terms), status);
+        List<BorrowingRecord> results = borrowingRepository.find(List.of(terms), status, 0, Integer.MAX_VALUE);
 
         if (results == null) {
             return Result.error(

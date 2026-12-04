@@ -8,6 +8,7 @@ import io.github.sachintha_madubashana.libraryos.controller.component.table.Data
 import io.github.sachintha_madubashana.libraryos.event.NotificationEvent;
 import io.github.sachintha_madubashana.libraryos.model.*;
 import io.github.sachintha_madubashana.libraryos.service.AppServices;
+import io.github.sachintha_madubashana.libraryos.service.BorrowingService;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -53,13 +54,16 @@ public class BorrowingHistoryController {
     List<BorrowingRecord> filtered;
 
     BorrowStatus currentFilterStatus = BorrowStatus.ALL;
+    private List<String> searchTerms = List.of();
+    private Pagination pagination;
+    private static final int PAGE_SIZE = 10;
 
     @FXML
     private void initialize() {
         borrowings = FXCollections.observableArrayList();
         initiateButtonActions();
 
-        filterBorrowings(BorrowStatus.ALL);
+        filterBorrowings(1);
         generateTable();
 
         popup = new AutocompletePopup<>();
@@ -88,19 +92,23 @@ public class BorrowingHistoryController {
 
     private void initiateButtonActions() {
         allBtn.setOnAction(_ -> {
-            filterBorrowings(BorrowStatus.ALL);
+            currentFilterStatus = BorrowStatus.ALL;
+            filterBorrowings(1);
         });
 
         borrowed.setOnAction(_ -> {
-            filterBorrowings(BorrowStatus.BORROWED);
+            currentFilterStatus = BorrowStatus.BORROWED;
+            filterBorrowings(1);
         });
 
         returnedBtn.setOnAction(_ -> {
-            filterBorrowings(BorrowStatus.RETURNED);
+            currentFilterStatus = BorrowStatus.RETURNED;
+            filterBorrowings(1);
         });
 
         overDueBtn.setOnAction(_ -> {
-            filterBorrowings(BorrowStatus.OVERDUE);
+            currentFilterStatus = BorrowStatus.OVERDUE;
+            filterBorrowings(1);
         });
 
         searchBtn.setOnAction(_ -> {
@@ -113,7 +121,7 @@ public class BorrowingHistoryController {
         table.setMinHeight(360);
 
         table.addColumns(
-                DataColumn.of("RECORD ID", ((Function<BorrowingRecord, String>)BorrowingRecord::getRecordId).andThen(String::toUpperCase)).width(100),
+                DataColumn.of("RECORD ID", ((Function<BorrowingRecord, String>) BorrowingRecord::getRecordId).andThen(String::toUpperCase)).width(100),
                 DataColumn.of("MEMBER", (((Function<BorrowingRecord, Member>) BorrowingRecord::getMember).andThen(Member::getFullName))).width(170),
                 DataColumn.of("BOOK TITLE", (((Function<BorrowingRecord, Book>) BorrowingRecord::getBook).andThen(Book::getTitle))).width(240),
                 DataColumn.of("ISSUE DATE", BorrowingRecord::getIssueDate).width(120),
@@ -124,14 +132,12 @@ public class BorrowingHistoryController {
 
         table.setItems(borrowings);
 
-        Pagination pagination = new Pagination();
-        pagination.setPageCount(8);
-        pagination.setCurrentPage(1);
+        pagination = new Pagination(getBorrowingHistoryService().getBorrowingPageCount(searchTerms, getSelectedStatuses(), PAGE_SIZE));
 
         pagination.currentPageProperty().addListener(
                 (observable, oldPage, newPage) -> {
                     int page = newPage.intValue();
-                    System.out.println("Current page: " + page);
+                    filterBorrowings(page);
                 }
         );
 
@@ -154,7 +160,8 @@ public class BorrowingHistoryController {
 
     private void search(String value) {
         if (value == null || value.isBlank()) {
-            filterBorrowings(currentFilterStatus);
+            searchTerms = List.of();
+            filterBorrowings(1);
             popup.hide();
             return;
         }
@@ -185,18 +192,35 @@ public class BorrowingHistoryController {
             return;
         }
 
-        borrowings.setAll(filtered);
+        searchTerms = borrowRecord == null
+                ? List.of(value.trim().toLowerCase().split("[\\s-]+"))
+                : List.of(borrowRecord.getRecordId().toLowerCase());
+        filterBorrowings(1);
     }
 
-    private void filterBorrowings(BorrowStatus status) {
-        buttonSelectorByStatus(status);
-        currentFilterStatus = status;
-        switch (status) {
-            case BORROWED, OVERDUE, RETURNED ->
-                    borrowings.setAll(AppServices.getInstance().getBorrowingHistoryService().filterLoans(status).getData());
-            default ->
-                    borrowings.setAll(AppServices.getInstance().getBorrowingHistoryService().getBorrowings().getData());
+    private void filterBorrowings(int page) {
+        buttonSelectorByStatus(currentFilterStatus);
+        var service = getBorrowingHistoryService();
+        List<BorrowStatus> statuses = getSelectedStatuses();
+
+        if (pagination != null) {
+            int pageCount = service.getBorrowingPageCount(searchTerms, statuses, PAGE_SIZE);
+            page = Math.clamp(page, 1, pageCount);
+            pagination.setPageCount(pageCount);
+            if (pagination.getCurrentPage() != page) {
+                pagination.setCurrentPage(page);
+            }
         }
+
+        borrowings.setAll(service.getBorrowings(searchTerms, statuses, page, PAGE_SIZE).getData());
+    }
+
+    private List<BorrowStatus> getSelectedStatuses() {
+        return currentFilterStatus == BorrowStatus.ALL ? List.of() : List.of(currentFilterStatus);
+    }
+
+    private BorrowingService getBorrowingHistoryService() {
+        return AppServices.getInstance().getBorrowingHistoryService();
     }
 
     private void buttonSelectorByStatus(BorrowStatus status) {

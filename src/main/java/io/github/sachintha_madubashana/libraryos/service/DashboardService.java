@@ -24,7 +24,7 @@ public class DashboardService {
     }
 
     public Result<List<BorrowingRecord>> findAllActivities() {
-        List<BorrowingRecord> records = borrowingRepository.findAll();
+        List<BorrowingRecord> records = borrowingRepository.find(List.of(), List.of(),1, Integer.MAX_VALUE);
 
         if (records == null) {
             return Result.error(

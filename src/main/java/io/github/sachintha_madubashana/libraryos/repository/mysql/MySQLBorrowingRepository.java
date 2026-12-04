@@ -44,10 +44,39 @@ public class MySQLBorrowingRepository implements BorrowingRepository{
     }
 
     @Override
-    public List<BorrowingRecord> findAll() {
-        String query = "SELECT book.`id` AS book_id, `borrowing_code`,`issue_date`,`due_date`, `retuned_date`, `book_code`, `title`, `author`, `published_year`, `total_copies`, `available_copies`, `category_id`, `category`, member.`id` AS member_id, `member_code`, `name`, `email`,`phone`, `address`,`joined_date`, `status`  FROM borrowing_record INNER JOIN `book` ON `book_id` = `book`.`id` INNER JOIN `member` ON `member_id` = `member`.`id` INNER JOIN `borrowing_status` ON `borrowing_status_id` = `borrowing_status`.`id` INNER JOIN `category` ON book.category_id = category.id ORDER BY borrowing_code DESC";
+    public List<BorrowingRecord> find(List<String> terms, List<BorrowStatus> statuses, int page, int pageSize) {
+        if (pageSize <= 0) {
+            throw new IllegalArgumentException("Page size must be greater than 0");
+        }
+        if (terms == null || statuses == null) return List.of();
 
-        return getBorrowingRecords(query);
+        StringBuilder query = new StringBuilder("SELECT book.`id` AS book_id, `borrowing_code`,`issue_date`,`due_date`, `retuned_date`, `book_code`, `title`, `author`, `published_year`, `total_copies`, `available_copies`, `category_id`, `category`, member.`id` AS member_id, `member_code`, `name`, `email`,`phone`, `address`,`joined_date`, `status` FROM borrowing_record INNER JOIN `book` ON `book_id` = `book`.`id` INNER JOIN `member` ON `member_id` = `member`.`id` INNER JOIN `borrowing_status` ON `borrowing_status_id` = `borrowing_status`.`id` INNER JOIN `category` ON book.category_id = category.id WHERE 1=1");
+        List<String> params = appendFilters(query, terms, statuses);
+        query.append(" ORDER BY borrowing_code DESC");
+        if (page > 0) {
+            long offset = (long) (page - 1) * pageSize;
+            query.append(" LIMIT ").append(pageSize).append(" OFFSET ").append(offset);
+        }
+
+        return getBorrowingRecords(query.toString(), params.toArray(new String[0]));
+    }
+
+    @Override
+    public long count(List<String> terms, List<BorrowStatus> statuses) {
+        if (terms == null || statuses == null) return 0;
+
+        StringBuilder query = new StringBuilder("SELECT COUNT(*) FROM borrowing_record INNER JOIN `book` ON `book_id` = `book`.`id` INNER JOIN `member` ON `member_id` = `member`.`id` INNER JOIN `borrowing_status` ON `borrowing_status_id` = `borrowing_status`.`id` INNER JOIN `category` ON book.category_id = category.id WHERE 1=1");
+        List<String> params = appendFilters(query, terms, statuses);
+
+        try (PreparedStatement statement = connection.prepareStatement(query.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                statement.setString(i + 1, params.get(i));
+            }
+            ResultSet resultSet = statement.executeQuery();
+            return resultSet.next() ? resultSet.getLong(1) : 0;
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to count borrowing records.", e);
+        }
     }
 
     @Override
@@ -220,31 +249,25 @@ public class MySQLBorrowingRepository implements BorrowingRepository{
         return statusCountMap;
     }
 
-    @Override
-    public List<BorrowingRecord> searchBorrowingsWithStatuses(List<String> terms, List<BorrowStatus> statuses) {
-        if (terms == null || statuses == null) return new ArrayList<>();
-
-        String baseQuery = "SELECT book.`id` AS book_id, `borrowing_code`,`issue_date`,`due_date`, `retuned_date`, `book_code`, `title`, `author`, `published_year`, `total_copies`, `available_copies`, `category_id`, `category`, member.`id` AS member_id, `member_code`, `name`, `email`,`phone`, `address`,`joined_date`, `status`  FROM borrowing_record INNER JOIN `book` ON `book_id` = `book`.`id` INNER JOIN `member` ON `member_id` = `member`.`id` INNER JOIN `borrowing_status` ON `borrowing_status_id` = `borrowing_status`.`id` INNER JOIN `category` ON book.category_id = category.id WHERE 1=1";
-
-        StringBuilder query = new StringBuilder(baseQuery);
+    private List<String> appendFilters(StringBuilder query, List<String> terms, List<BorrowStatus> statuses) {
         List<String> params = new ArrayList<>();
-
         for (String term : terms) {
             if (term == null || term.isBlank()) continue;
-            query.append(" AND (borrowing_code LIKE ? OR LOWER(name) LIKE ? OR LOWER(title) LIKE ?)");
-            String likeValue = "%" + term.toLowerCase() + "%";
+            query.append(" AND (LOWER(borrowing_code) LIKE ? OR LOWER(name) LIKE ? OR LOWER(title) LIKE ?)");
+            String likeValue = "%" + term.toLowerCase(Locale.ROOT) + "%";
             params.add(likeValue);
             params.add(likeValue);
             params.add(likeValue);
         }
 
         if (!statuses.isEmpty() && !statuses.contains(BorrowStatus.ALL)) {
-            params.addAll(appendStatuesToQuery(statuses, query));
+            List<BorrowStatus> nonNullStatuses = statuses.stream().filter(Objects::nonNull).toList();
+            if (!nonNullStatuses.isEmpty()) {
+                params.addAll(appendStatuesToQuery(nonNullStatuses, query));
+            }
         }
 
-        query.append(" ORDER BY borrowing_code DESC");
-
-        return getBorrowingRecords(query.toString(), params.toArray(new String[0]));
+        return params;
     }
 
     private List<String> appendStatuesToQuery(List<BorrowStatus> statuses, StringBuilder query) {
